@@ -691,6 +691,9 @@ $('ag_mes').addEventListener('change',renderPainel);
 
 /* ---------- CNPJ ---------- */
 let CACHE=LS.get('afp_cnpj',{});
+const normCNPJ=c=>{c=limpaDoc(String(c??''));return/^\d{1,13}$/.test(c)?c.padStart(14,'0'):c;};
+function normChaves(obj,ts){let n=0;Object.keys(obj).forEach(k=>{const nk=normCNPJ(k);if(nk===k)return;const v=obj[k],o=obj[nk];if(!o||(v[ts]||0)>(o[ts]||0))obj[nk]=o&&Array.isArray(o.socios)&&!v.socios?{...v,socios:o.socios}:v;delete obj[k];n++;});return n;}
+if(normChaves(CACHE,'_ts'))LS.set('afp_cnpj',CACHE);
 const dig=v=>String(v??'').replace(/\D/g,'');
 const mapQSA=a=>(a||[]).map(s=>({nome:s.nome_socio||s.nome||'',qual:s.qualificacao_socio||'',desde:s.data_entrada_sociedade||'',doc:s.cnpj_cpf_do_socio||'',faixa:s.faixa_etaria||'',rep:s.nome_representante_legal||'',repQual:s.qualificacao_representante_legal||''}));
 const NORM={
@@ -754,7 +757,7 @@ async function dbCarregar(avisar){if(!CFG.db){dbStatus('local','mu');if(avisar)t
  dbCarregarProvas();
  dbStatus('sincronizando...','in');
  try{await dbReenviar();const ac=new AbortController();const t=setTimeout(()=>ac.abort(),20000);const r=await fetch(CFG.db+'?acao=empresas&limite=500',{signal:ac.signal});clearTimeout(t);const j=await r.json();if(!j.ok)throw new Error(j.erro||'falha');
-  let n=0;(j.empresas||[]).forEach(({cnpj,d})=>{if(!cnpj||!d||!d.razao_social)return;const L=CACHE[cnpj];if(!L||(d._ts||0)>=(L._ts||0)){CACHE[cnpj]=L&&Array.isArray(L.socios)&&!Array.isArray(d.socios)?{...d,socios:L.socios,_fonteSocios:L._fonteSocios,_sociosTs:L._sociosTs}:d;n++;}else if(L)L._qtd=d._qtd;});
+  let n=0;(j.empresas||[]).forEach(({cnpj,d})=>{cnpj=normCNPJ(cnpj);if(!cnpj||!d||!d.razao_social)return;const L=CACHE[cnpj];if(!L||(d._ts||0)>=(L._ts||0)){CACHE[cnpj]=L&&Array.isArray(L.socios)&&!Array.isArray(d.socios)?{...d,socios:L.socios,_fonteSocios:L._fonteSocios,_sociosTs:L._sociosTs}:d;n++;}else if(L)L._qtd=d._qtd;});
   podarCache();renderCache();const p=dbFila().length;dbStatus(p?`conectado · ${p} pendente(s)`:`conectado · ${(j.empresas||[]).length} empresas`,p?'wa':'ok');if(avisar)toast(`Banco sincronizado: ${n} empresa(s) atualizadas.`);}
  catch(e){dbStatus('sem conexão','er');if(avisar)toast('Falha ao acessar o banco: '+e.message);}}
 async function dbTestar(){const u=$('cf_db').value.trim();if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)){alert('Informe a URL do App da Web do Apps Script (termina em /exec).');return;}
@@ -762,7 +765,7 @@ async function dbTestar(){const u=$('cf_db').value.trim();if(!/^https:\/\/script
 async function dbLog(){if(!CFG.db){toast('Configure a URL do banco em Configurações.');return;}
  $('cnpj_cache').innerHTML='<tr><td class="mu">Carregando log...</td></tr>';
  try{const r=await fetch(CFG.db+'?acao=consultas&limite=200');const j=await r.json();if(!j.ok)throw new Error(j.erro);
-  $('cnpj_cache').innerHTML=`<tr><th>Data/hora</th><th>CNPJ</th><th>Razão social</th><th>Regime</th><th>Situação</th><th>Origem</th><th>Usuário</th></tr>`+((j.consultas||[]).map(x=>`<tr><td class="mu">${new Date(x.DataHora).toLocaleString('pt-BR')}</td><td class="mono">${fmtCNPJ(String(x.CNPJ))}</td><td>${esc(x.RazaoSocial)}</td><td>${esc(x.Regime)}</td><td>${esc(x.Situacao)}</td><td class="mu">${esc(x.Origem)}</td><td class="mu">${esc(x.Usuario)}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">Nenhuma busca registrada.</td></tr>')+`<tr><td colspan="7"><button class="btn sm" onclick="renderCache()">← Voltar às empresas</button></td></tr>`;}
+  $('cnpj_cache').innerHTML=`<tr><th>Data/hora</th><th>CNPJ</th><th>Razão social</th><th>Regime</th><th>Situação</th><th>Origem</th><th>Usuário</th></tr>`+((j.consultas||[]).map(x=>`<tr><td class="mu">${new Date(x.DataHora).toLocaleString('pt-BR')}</td><td class="mono">${fmtCNPJ(normCNPJ(x.CNPJ))}</td><td>${esc(x.RazaoSocial)}</td><td>${esc(x.Regime)}</td><td>${esc(x.Situacao)}</td><td class="mu">${esc(x.Origem)}</td><td class="mu">${esc(x.Usuario)}</td></tr>`).join('')||'<tr><td colspan="7" class="mu">Nenhuma busca registrada.</td></tr>')+`<tr><td colspan="7"><button class="btn sm" onclick="renderCache()">← Voltar às empresas</button></td></tr>`;}
  catch(e){toast('Falha ao ler o log: '+e.message);renderCache();}}
 function enviarPJ(c,regForce){const d=CACHE[c];$('pj_cnpj').value=fmtCNPJ(c);aba('pj');if(d){pjLookup=c;aplicarDadosCNPJ(c,d);}else{$('pj_reg').value=regForce||'NORMAL';calcPJUI();}}
 
@@ -985,7 +988,7 @@ function imprimirALU(){calcALUUI();const{p,c,vR}=ultimoALU;const comp=p.comp?p.c
  <div class="ass"><div></div><b>Assinatura do locador</b><br>${esc($('al_nome').value)}</div>`;window.print();}
 
 /* ---------- COMPROVAÇÃO DE EXCEÇÃO (hospital) ---------- */
-let PROVAS=LS.get('afp_prova',{});
+let PROVAS=LS.get('afp_prova',{});if(normChaves(PROVAS,'_ts'))LS.set('afp_prova',PROVAS);
 const TIPOS_OK=['Hospital geral','Hospital especializado','Hospital-dia','Pronto-socorro geral','Pronto-socorro especializado','Casa de saúde / recuperação / repouso','Ambulatório / policlínica','Banco de sangue / hemoterapia'];
 function provaStatus(cnpj,dataRef){const v=PROVAS[limpaDoc(cnpj)];if(!v)return{st:'sem',v:null};const falta=[];
  if(!/^\d{7}$/.test(String(v.cnes||'')))falta.push('CNES');if(!TIPOS_OK.includes(v.tipo))falta.push(v.tipo==='X'?'tipo não se enquadra':'tipo de estabelecimento');if(!v.estr)falta.push('estrutura no CNES');if(!v.alv)falta.push('validade do alvará');
@@ -1011,7 +1014,7 @@ function abrirCNES(){const c=limpaDoc($('pj_cnpj').value);try{navigator.clipboar
 ['pv_cnes','pv_tipo','pv_alv','pv_link','pv_estr','pv_contr','pv_obs'].forEach(id=>$(id).addEventListener('input',e=>e.stopPropagation()));
 ['pv_tipo','pv_alv','pv_estr','pv_contr'].forEach(id=>$(id).addEventListener('change',e=>e.stopPropagation()));
 async function dbSalvarProva(c,v){if(!CFG.db)return;const item={acao:'salvarProva',cnpj:c,prova:v,usuario:CFG.usuario||''};try{await dbPost(item);dbStatus('comprovação gravada','ok');}catch(e){const f=dbFila();f.push(item);LS.set('afp_dbfila',f.slice(-200));dbStatus(`offline · ${f.length} pendente(s)`,'wa');}}
-async function dbCarregarProvas(){if(!CFG.db)return;try{const r=await fetch(CFG.db+'?acao=provas');const j=await r.json();if(!j.ok)return;(j.provas||[]).forEach(({cnpj,v})=>{if(!cnpj||!v)return;const L=PROVAS[cnpj];if(!L||(v._ts||0)>=(L._ts||0))PROVAS[cnpj]=v;});LS.set('afp_prova',PROVAS);}catch(e){}}
+async function dbCarregarProvas(){if(!CFG.db)return;try{const r=await fetch(CFG.db+'?acao=provas');const j=await r.json();if(!j.ok)return;(j.provas||[]).forEach(({cnpj,v})=>{cnpj=normCNPJ(cnpj);if(!cnpj||!v)return;const L=PROVAS[cnpj];if(!L||(v._ts||0)>=(L._ts||0))PROVAS[cnpj]=v;});LS.set('afp_prova',PROVAS);}catch(e){}}
 function presetPorItem(s){const it=itemLC(s);if(!it)return null;const g=it.slice(0,2);
  if(['0702','0704','0705','0717','0718','0719'].includes(it))return'obra';if(['0710','0711','0713','1101','1102'].includes(it))return'limp';if(it==='1705')return'locmo';if(it==='0403')return'hosp';if(g==='04')return'med';
  if(['1401','1402','1403','1405','1406'].includes(it))return'manut';if(['1001','1002','1003','1004','1005','1009','1706','1001'].includes(it))return'com';if(['0802','0801','0901','0902','1201','1202','1203','1204','1205','1206','1207','1208','1209','1210','1211','1212','1213','1214','1215','1216','1217'].includes(it))return'outros';
